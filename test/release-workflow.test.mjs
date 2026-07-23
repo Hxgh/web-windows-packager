@@ -10,11 +10,16 @@ const workflow = readFileSync(
   "utf8",
 );
 
-test("release workflow reconciles GitHub metadata after raw npm publishing", () => {
+test("release workflow publishes idempotently before reconciling GitHub metadata", () => {
+  assert.doesNotMatch(workflow, /^\s+publish: pnpm release:publish$/m);
   assert.doesNotMatch(workflow, /steps\.changesets\.outputs\.version/);
   assert.match(
     workflow,
     /if: \$\{\{ steps\.changesets\.outputs\.hasChangesets == 'false' \}\}/,
   );
   assert.match(workflow, /npm view "\$NAME@\$VERSION" version/);
+  assert.match(
+    workflow,
+    /if \[ "\$PUBLISHED_VERSION" != "\$VERSION" \]; then\s+pnpm release:publish/,
+  );
 });

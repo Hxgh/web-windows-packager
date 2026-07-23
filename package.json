@@ -1,7 +1,7 @@
 {
   "name": "web-windows-packager",
   "version": "0.0.1",
-  "description": "Add a portable Windows launcher to existing static and Next.js standalone build outputs.",
+  "description": "为已有静态产物和 Next.js standalone 产物追加可移植的 Windows 启动能力。",
   "type": "module",
   "bin": {
     "web-windows-packager": "dist/cli.mjs"

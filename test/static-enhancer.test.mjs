@@ -76,6 +76,13 @@ test("static enhancement preserves every project file and only adds runtime file
     /if not defined HOSTNAME set "HOSTNAME=0\.0\.0\.0"/,
   );
   assert.match(launcher.toString("utf8"), /set "WEB_WINDOWS_SPA=1"/);
+  assert.match(
+    readFileSync(
+      path.join(fixture.outputDir, "README-Windows.txt"),
+      "utf8",
+    ),
+    /Windows 运行包/,
+  );
 });
 
 test("static enhancement refuses project-owned reserved paths without partial writes", (t) => {

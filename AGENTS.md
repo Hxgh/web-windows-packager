@@ -1,18 +1,19 @@
-# Repository Guidelines
+# 仓库规范
 
-`AGENTS.md` is the only repository instruction source. `CLAUDE.md` must remain a symbolic link to this file.
+- 使用中文沟通和维护面向使用者的文档。
+- `AGENTS.md` 是唯一的仓库规则来源，`CLAUDE.md` 必须保持为指向本文件的软链接。
 
-## Scope
+## 能力边界
 
-- Keep the package small and framework-output agnostic.
-- The tool may add Windows runtime support but must not redefine, trim, rename, or optimize application build output.
-- Support npm and pnpm only.
-- Do not add project-specific names, addresses, environment keys, deployment paths, or secrets to source, tests, documentation, or generated text.
+- 保持包体精简，不绑定具体框架的产物结构。
+- 工具可以为已有产物增加 Windows 运行能力，但不得重新定义、裁剪、改名或优化应用构建产物。
+- 仅支持 npm 和 pnpm。
+- 源码、测试、文档和生成文本中不得出现业务项目名、业务地址、业务环境变量名、现场部署路径或密钥。
 
-## Development
+## 开发约定
 
-- Use Node.js 22 or newer and JavaScript ESM.
-- Prefer Node.js built-ins and focused modules.
-- Add behavior with test-first red-green-refactor cycles.
-- Run `pnpm validate` before publishing or opening a pull request.
-- Keep commits focused and do not add AI attribution.
+- 使用 Node.js 22 或更高版本和 JavaScript ESM。
+- 优先使用 Node.js 内置模块和职责集中的小模块。
+- 新增或修改行为时遵循测试先行的红灯、绿灯、重构循环。
+- 发布或创建拉取请求前运行 `pnpm validate`。
+- 提交内容保持聚焦，不添加 AI 署名。

@@ -2,4 +2,4 @@
 "web-windows-packager": minor
 ---
 
-Release the first stable CLI for enhancing static and Next.js standalone outputs with Windows runtime support.
+发布首个稳定 CLI，为静态产物和 Next.js standalone 产物追加 Windows 运行能力。

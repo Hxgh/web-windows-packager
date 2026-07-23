@@ -83,11 +83,11 @@ export function createWindowsReadme({ host, mode, port }) {
   return crlf([
     GENERATED_MARKER,
     "",
-    `${mode === "next" ? "Next.js standalone" : "Static web"} Windows package`,
+    `${mode === "next" ? "Next.js standalone" : "静态 Web"} Windows 运行包`,
     "",
-    "Requirements: Windows x64 and Node.js 22 x64.",
-    "Run start.cmd to start the service.",
-    `Default address: http://${host === "0.0.0.0" ? "localhost" : host}:${port}`,
-    "Set PORT or HOSTNAME before running start.cmd to override the defaults.",
+    "运行要求：Windows x64 和 Node.js 22 x64。",
+    "双击 start.cmd 启动服务。",
+    `默认访问地址：http://${host === "0.0.0.0" ? "localhost" : host}:${port}`,
+    "如需覆盖默认值，请在运行 start.cmd 前设置 PORT 或 HOSTNAME。",
   ]);
 }

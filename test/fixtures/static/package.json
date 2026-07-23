@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "build:windows": "web-windows-packager --mode static --static-dir site-output --host 127.0.0.1 --port 43100"
+    "build:windows": "node ../../../dist/cli.mjs --mode static --static-dir site-output --host 127.0.0.1 --port 43100"
   },
   "devDependencies": {
     "web-windows-packager": "workspace:*"

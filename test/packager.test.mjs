@@ -4,7 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { detectMode, runPackager } from "../src/packager.mjs";
+import {
+  detectMode,
+  executeCommand,
+  runPackager,
+} from "../src/packager.mjs";
 
 function createRoot(t) {
   const rootDir = mkdtempSync(path.join(os.tmpdir(), "wwp-packager-"));
@@ -36,6 +40,32 @@ test("detectMode rejects ambiguous or missing outputs in auto mode", (t) => {
   assert.throws(() => detectMode(rootDir, "dist", "auto"), /matches both/i);
   assert.equal(detectMode(rootDir, "dist", "static"), "static");
   assert.equal(detectMode(rootDir, "dist", "next"), "next");
+});
+
+test("executeCommand uses the Windows command shell for package manager shims", () => {
+  const calls = [];
+
+  executeCommand("pnpm.cmd", ["run", "build"], "C:\\project", "win32", (
+    command,
+    args,
+    options,
+  ) => {
+    calls.push({ args, command, options });
+    return { status: 0 };
+  });
+
+  assert.deepEqual(calls, [
+    {
+      args: ["run", "build"],
+      command: "pnpm.cmd",
+      options: {
+        cwd: "C:\\project",
+        env: process.env,
+        shell: true,
+        stdio: "inherit",
+      },
+    },
+  ]);
 });
 
 test("runPackager builds first and enhances the detected static directory", (t) => {

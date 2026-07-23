@@ -8,8 +8,19 @@ import { resolveBuildCommand } from "./package-manager.mjs";
 import { prepareWindowsSharp } from "./sharp-download.mjs";
 import { enhanceStaticOutput } from "./static-enhancer.mjs";
 
-function executeCommand(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, env: process.env, stdio: "inherit" });
+export function executeCommand(
+  command,
+  args,
+  cwd,
+  platform = process.platform,
+  spawnCommand = spawnSync,
+) {
+  const result = spawnCommand(command, args, {
+    cwd,
+    env: process.env,
+    shell: platform === "win32",
+    stdio: "inherit",
+  });
   if (result.error) {
     throw result.error;
   }
@@ -70,7 +81,7 @@ export function runPackager({
     platform,
     options.buildScript,
   );
-  runCommand(build.command, build.args, cwd);
+  runCommand(build.command, build.args, cwd, platform);
 
   const mode = detectMode(cwd, options.staticDir, options.mode);
   validateOptionsForMode(options, mode);

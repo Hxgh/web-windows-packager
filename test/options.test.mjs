@@ -61,6 +61,10 @@ test("parseArgs rejects unknown options and invalid values", () => {
     () => parseArgs(["--host", '127.0.0.1" & whoami']),
     /valid hostname or IP address/,
   );
+  assert.throws(
+    () => parseArgs(["--build-script", "build & whoami"]),
+    /build-script.*valid npm script name/i,
+  );
 });
 
 test("mode validation rejects options that do not apply", () => {

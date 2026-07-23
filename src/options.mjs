@@ -90,6 +90,9 @@ export function parseArgs(args) {
   if (!/^[A-Za-z0-9.:-]+$/.test(options.host)) {
     throw new Error("--host must be a valid hostname or IP address");
   }
+  if (!/^[A-Za-z0-9:_-]+$/.test(options.buildScript)) {
+    throw new Error("--build-script must be a valid npm script name");
+  }
 
   return options;
 }

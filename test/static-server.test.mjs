@@ -78,9 +78,19 @@ async function startServer(t, spa) {
     });
   });
 
-  t.after(() => {
-    if (child.exitCode === null) child.kill();
-    rmSync(rootDir, { force: true, recursive: true });
+  t.after(async () => {
+    if (child.exitCode === null) {
+      await new Promise((resolve) => {
+        child.once("exit", resolve);
+        child.kill();
+      });
+    }
+    rmSync(rootDir, {
+      force: true,
+      maxRetries: 5,
+      recursive: true,
+      retryDelay: 100,
+    });
   });
   return { port };
 }

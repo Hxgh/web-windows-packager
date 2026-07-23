@@ -1,4 +1,5 @@
 import {
+  copyFileSync,
   cpSync,
   existsSync,
   lstatSync,
@@ -391,7 +392,7 @@ export function enhanceNextOutput({
       createWindowsReadme({ host, mode: "next", port }),
     );
     if (envFilePath) {
-      cpSync(envFilePath, path.join(candidateDir, ".env.local"));
+      copyFileSync(envFilePath, path.join(candidateDir, ".env.local"));
     }
 
     swapStandalone(standaloneDir, candidateDir, workDir);

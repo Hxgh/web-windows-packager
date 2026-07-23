@@ -383,11 +383,21 @@ test("next enhancement rejects unknown native modules and leaves output untouche
 
 test("next enhancement copies an explicitly selected environment file", (t) => {
   const fixture = createFixture(t);
+  const sourceEnvPath = path.join(fixture.rootDir, "runtime-source.env");
   const envFilePath = path.join(fixture.rootDir, "runtime.env");
-  writeFileSync(envFilePath, "TEST_RUNTIME_VALUE=fixture\n");
+  writeFileSync(sourceEnvPath, "TEST_RUNTIME_VALUE=fixture\n");
+  if (process.platform === "win32") {
+    writeFileSync(envFilePath, "TEST_RUNTIME_VALUE=fixture\n");
+  } else {
+    symlinkSync(sourceEnvPath, envFilePath);
+  }
 
   enhanceNextOutput({ ...baseOptions(fixture), envFilePath });
 
+  assert.equal(
+    lstatSync(path.join(fixture.standaloneDir, ".env.local")).isSymbolicLink(),
+    false,
+  );
   assert.equal(
     readFileSync(path.join(fixture.standaloneDir, ".env.local"), "utf8"),
     "TEST_RUNTIME_VALUE=fixture\n",

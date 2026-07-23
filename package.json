@@ -1,0 +1,50 @@
+{
+  "name": "web-windows-packager",
+  "version": "0.0.1",
+  "description": "Add a portable Windows launcher to existing static and Next.js standalone build outputs.",
+  "type": "module",
+  "bin": {
+    "web-windows-packager": "dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "changeset": "changeset",
+    "release:version": "changeset version",
+    "release:publish": "pnpm build && npm publish --access public --provenance",
+    "validate": "pnpm test && pnpm build && npm pack --dry-run"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "windows",
+    "static",
+    "nextjs",
+    "standalone",
+    "deployment"
+  ],
+  "author": "Hxgh",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hxgh/web-windows-packager.git"
+  },
+  "homepage": "https://github.com/Hxgh/web-windows-packager#readme",
+  "bugs": {
+    "url": "https://github.com/Hxgh/web-windows-packager/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@changesets/cli": "2.31.0",
+    "compression": "1.8.1",
+    "esbuild": "0.25.12",
+    "serve-handler": "6.1.6"
+  },
+  "packageManager": "pnpm@10.30.3"
+}

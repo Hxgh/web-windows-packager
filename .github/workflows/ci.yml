@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.30.3
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+      - run: npm pack --dry-run
+
+  build-windows-artifacts:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.30.3
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --dir test/fixtures/static build:windows
+      - run: pnpm --dir test/fixtures/next install --frozen-lockfile --ignore-workspace
+      - run: pnpm --dir test/fixtures/next build:windows
+      - uses: actions/upload-artifact@v6
+        with:
+          name: static-windows-output
+          path: test/fixtures/static/site-output
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v6
+        with:
+          name: next-windows-output
+          path: test/fixtures/next/.next/standalone
+          include-hidden-files: true
+
+  windows-e2e:
+    needs: build-windows-artifacts
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: static-windows-output
+          path: ${{ runner.temp }}/downloaded-static
+      - uses: actions/download-artifact@v7
+        with:
+          name: next-windows-output
+          path: ${{ runner.temp }}/downloaded-next
+      - name: Run outputs from a Unicode path
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $testRoot = Join-Path $env:RUNNER_TEMP "Windows 测试 Output"
+          $staticRoot = Join-Path $testRoot "static output"
+          $nextRoot = Join-Path $testRoot "next output"
+
+          function Get-FreePort {
+            $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+            $listener.Start()
+            $port = $listener.LocalEndpoint.Port
+            $listener.Stop()
+            return $port
+          }
+
+          function Wait-Url([string]$Url) {
+            for ($attempt = 0; $attempt -lt 60; $attempt++) {
+              try {
+                return Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 2
+              } catch {
+                Start-Sleep -Milliseconds 500
+              }
+            }
+            throw "Timed out waiting for $Url"
+          }
+
+          New-Item -ItemType Directory -Force -Path $staticRoot, $nextRoot | Out-Null
+          Copy-Item -Recurse -Force "${{ runner.temp }}/downloaded-static/*" $staticRoot
+          Copy-Item -Recurse -Force "${{ runner.temp }}/downloaded-next/*" $nextRoot
+
+          $processes = @()
+          try {
+            $env:HOSTNAME = "127.0.0.1"
+
+            $env:PORT = Get-FreePort
+            $staticProcess = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "start.cmd" -WorkingDirectory $staticRoot -PassThru -WindowStyle Hidden
+            $processes += $staticProcess
+            $spa = Wait-Url "http://127.0.0.1:$env:PORT/nested/route"
+            if ($spa.Content -notmatch "static fixture") { throw "Static SPA response mismatch" }
+            try {
+              Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$env:PORT/.web-windows-runtime/static-server.cjs" -TimeoutSec 2 | Out-Null
+              throw "Static runtime was exposed"
+            } catch {
+              if ($_.Exception.Response.StatusCode.value__ -ne 404) { throw }
+            }
+
+            $env:PORT = Get-FreePort
+            $nextProcess = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "start.cmd" -WorkingDirectory $nextRoot -PassThru -WindowStyle Hidden
+            $processes += $nextProcess
+            $health = Wait-Url "http://127.0.0.1:$env:PORT/api/health"
+            $payload = $health.Content | ConvertFrom-Json
+            if ($payload.status -ne "ok" -or $payload.imageBytes -le 0) { throw "Next Sharp health response mismatch" }
+          } finally {
+            foreach ($process in $processes) {
+              if (-not $process.HasExited) {
+                & taskkill /PID $process.Id /T /F 2>$null | Out-Null
+              }
+            }
+            Remove-Item -Recurse -Force $testRoot -ErrorAction SilentlyContinue
+          }

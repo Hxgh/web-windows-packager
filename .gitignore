@@ -1,0 +1,6 @@
+node_modules/
+dist/
+test/fixtures/static/site-output/
+test/fixtures/next/.next/
+*.tgz
+.DS_Store

@@ -87,6 +87,9 @@ export function parseArgs(args) {
       throw new Error(`--${property} requires a non-empty value`);
     }
   }
+  if (!/^[A-Za-z0-9.:-]+$/.test(options.host)) {
+    throw new Error("--host must be a valid hostname or IP address");
+  }
 
   return options;
 }

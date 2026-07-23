@@ -57,6 +57,10 @@ test("parseArgs rejects unknown options and invalid values", () => {
   assert.throws(() => parseArgs(["--port", "0"]), /between 1 and 65535/);
   assert.throws(() => parseArgs(["--port", "12.5"]), /between 1 and 65535/);
   assert.throws(() => parseArgs(["--host", ""]), /non-empty/);
+  assert.throws(
+    () => parseArgs(["--host", '127.0.0.1" & whoami']),
+    /valid hostname or IP address/,
+  );
 });
 
 test("mode validation rejects options that do not apply", () => {

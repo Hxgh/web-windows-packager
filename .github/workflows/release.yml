@@ -39,19 +39,27 @@ jobs:
         with:
           version: pnpm release:version
           publish: pnpm release:publish
+          createGithubReleases: false
           commit: "chore(release): version packages"
           title: "chore(release): version packages"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Resolve release version
-        if: ${{ steps.changesets.outputs.published == 'true' || steps.changesets.outputs.version != '' }}
+        if: ${{ steps.changesets.outputs.hasChangesets == 'false' }}
         id: release_version
         run: |
-          VERSION="${{ steps.changesets.outputs.version }}"
-          if [ -z "$VERSION" ]; then
-            VERSION=$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')
-          fi
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          NAME=$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).name')
+          VERSION=$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')
+          for attempt in $(seq 1 12); do
+            PUBLISHED_VERSION=$(npm view "$NAME@$VERSION" version 2>/dev/null || true)
+            if [ "$PUBLISHED_VERSION" = "$VERSION" ]; then
+              echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "npm did not expose $NAME@$VERSION after publishing" >&2
+          exit 1
       - name: Ensure git tag exists
         if: ${{ steps.release_version.outputs.version != '' }}
         env:

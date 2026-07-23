@@ -87,15 +87,34 @@ jobs:
             return $port
           }
 
-          function Wait-Url([string]$Url) {
+          function Read-Log([string]$Path) {
+            if (Test-Path $Path) {
+              return Get-Content -Raw $Path
+            }
+            return "<empty>"
+          }
+
+          function Wait-Url(
+            [string]$Url,
+            [System.Diagnostics.Process]$Process,
+            [string]$StdoutPath,
+            [string]$StderrPath
+          ) {
             for ($attempt = 0; $attempt -lt 60; $attempt++) {
               try {
                 return Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 2
               } catch {
+                if ($Process.HasExited) {
+                  $stdout = Read-Log $StdoutPath
+                  $stderr = Read-Log $StderrPath
+                  throw "Process exited with $($Process.ExitCode).`nstdout:`n$stdout`nstderr:`n$stderr"
+                }
                 Start-Sleep -Milliseconds 500
               }
             }
-            throw "Timed out waiting for $Url"
+            $stdout = Read-Log $StdoutPath
+            $stderr = Read-Log $StderrPath
+            throw "Timed out waiting for $Url.`nstdout:`n$stdout`nstderr:`n$stderr"
           }
 
           New-Item -ItemType Directory -Force -Path $staticRoot, $nextRoot | Out-Null
@@ -107,9 +126,11 @@ jobs:
             $env:HOSTNAME = "127.0.0.1"
 
             $env:PORT = Get-FreePort
-            $staticProcess = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "start.cmd" -WorkingDirectory $staticRoot -PassThru -WindowStyle Hidden
+            $staticStdout = Join-Path $testRoot "static.stdout.log"
+            $staticStderr = Join-Path $testRoot "static.stderr.log"
+            $staticProcess = Start-Process -FilePath "cmd.exe" -ArgumentList "/d", "/s", "/c", "start.cmd" -WorkingDirectory $staticRoot -RedirectStandardOutput $staticStdout -RedirectStandardError $staticStderr -PassThru -WindowStyle Hidden
             $processes += $staticProcess
-            $spa = Wait-Url "http://127.0.0.1:$env:PORT/nested/route"
+            $spa = Wait-Url "http://127.0.0.1:$env:PORT/nested/route" $staticProcess $staticStdout $staticStderr
             if ($spa.Content -notmatch "static fixture") { throw "Static SPA response mismatch" }
             try {
               Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$env:PORT/.web-windows-runtime/static-server.cjs" -TimeoutSec 2 | Out-Null
@@ -119,9 +140,11 @@ jobs:
             }
 
             $env:PORT = Get-FreePort
-            $nextProcess = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "start.cmd" -WorkingDirectory $nextRoot -PassThru -WindowStyle Hidden
+            $nextStdout = Join-Path $testRoot "next.stdout.log"
+            $nextStderr = Join-Path $testRoot "next.stderr.log"
+            $nextProcess = Start-Process -FilePath "cmd.exe" -ArgumentList "/d", "/s", "/c", "start.cmd" -WorkingDirectory $nextRoot -RedirectStandardOutput $nextStdout -RedirectStandardError $nextStderr -PassThru -WindowStyle Hidden
             $processes += $nextProcess
-            $health = Wait-Url "http://127.0.0.1:$env:PORT/api/health"
+            $health = Wait-Url "http://127.0.0.1:$env:PORT/api/health" $nextProcess $nextStdout $nextStderr
             $payload = $health.Content | ConvertFrom-Json
             if ($payload.status -ne "ok" -or $payload.imageBytes -le 0) { throw "Next Sharp health response mismatch" }
           } finally {

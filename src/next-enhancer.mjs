@@ -47,6 +47,79 @@ function copyDirectoryWhenMissing(sourceDir, targetDir) {
   }
 }
 
+function assertDependencyLinksStayInside(currentDir, allowedRoot) {
+  for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
+    const entryPath = path.join(currentDir, entry.name);
+    const stats = lstatSync(entryPath);
+    if (stats.isSymbolicLink()) {
+      if (!isInside(allowedRoot, realpathSync(entryPath))) {
+        throw new Error(`Symbolic link points outside the project: ${entryPath}`);
+      }
+    } else if (stats.isDirectory()) {
+      assertDependencyLinksStayInside(entryPath, allowedRoot);
+    }
+  }
+}
+
+function packageDependencyRoot(packageDir) {
+  const parentDir = path.dirname(packageDir);
+  if (
+    path.basename(parentDir).startsWith("@") &&
+    path.basename(path.dirname(parentDir)) === "node_modules"
+  ) {
+    return path.dirname(parentDir);
+  }
+  return path.basename(parentDir) === "node_modules" ? parentDir : undefined;
+}
+
+function dependencyLinks(packageDir) {
+  const dependencyRoot = packageDependencyRoot(packageDir);
+  if (!dependencyRoot) {
+    return [];
+  }
+
+  const links = [];
+  for (const entry of readdirSync(dependencyRoot, { withFileTypes: true })) {
+    const entryPath = path.join(dependencyRoot, entry.name);
+    const candidates =
+      entry.name.startsWith("@") && entry.isDirectory()
+        ? readdirSync(entryPath).map((name) => path.join(entryPath, name))
+        : [entryPath];
+    for (const candidate of candidates) {
+      if (lstatSync(candidate).isSymbolicLink()) {
+        links.push({
+          relativePath: path.relative(dependencyRoot, candidate),
+          sourcePath: realpathSync(candidate),
+        });
+      }
+    }
+  }
+  return links;
+}
+
+function materializePackage(
+  sourcePath,
+  targetPath,
+  allowedRoot,
+  ancestors = new Set(),
+) {
+  assertDependencyLinksStayInside(sourcePath, allowedRoot);
+  cpSync(sourcePath, targetPath, { dereference: true, recursive: true });
+
+  const nextAncestors = new Set(ancestors).add(sourcePath);
+  for (const dependency of dependencyLinks(sourcePath)) {
+    if (nextAncestors.has(dependency.sourcePath)) {
+      continue;
+    }
+    materializePackage(
+      dependency.sourcePath,
+      path.join(targetPath, "node_modules", dependency.relativePath),
+      allowedRoot,
+      nextAncestors,
+    );
+  }
+}
+
 function materializeLinks(currentDir, allowedRoot, insideNodeModules = false) {
   if (!existsSync(currentDir)) {
     return;
@@ -67,12 +140,11 @@ function materializeLinks(currentDir, allowedRoot, insideNodeModules = false) {
       }
       const sourceStats = statSync(sourcePath);
       rmSync(entryPath, { force: true, recursive: true });
-      cpSync(sourcePath, entryPath, {
-        dereference: true,
-        recursive: sourceStats.isDirectory(),
-      });
       if (sourceStats.isDirectory()) {
+        materializePackage(sourcePath, entryPath, allowedRoot);
         materializeLinks(entryPath, allowedRoot, true);
+      } else {
+        cpSync(sourcePath, entryPath);
       }
       continue;
     }
@@ -176,39 +248,67 @@ function validateWindowsSharp(windowsSharpDir, expectedVersion) {
   }
 }
 
-function replaceSharp(nodeModulesDir, windowsSharpProvider) {
-  const sharpPackagePath = path.join(nodeModulesDir, "sharp", "package.json");
-  if (!existsSync(sharpPackagePath)) {
-    return;
-  }
-
-  const sharp = readJson(sharpPackagePath, "sharp");
-  const version =
-    sharp.optionalDependencies?.[WINDOWS_SHARP_PACKAGE] || sharp.version;
-  if (!version) {
-    throw new Error("Unable to resolve the Windows Sharp version");
-  }
-
-  const windowsSharpDir = windowsSharpProvider({ version });
-  validateWindowsSharp(windowsSharpDir, version);
-
-  const imagePackagesDir = path.join(nodeModulesDir, "@img");
-  if (existsSync(imagePackagesDir)) {
-    for (const entry of readdirSync(imagePackagesDir, { withFileTypes: true })) {
-      if (entry.name.startsWith("sharp-")) {
-        rmSync(path.join(imagePackagesDir, entry.name), {
-          force: true,
-          recursive: true,
-        });
-      }
+function replaceSharpPackages(standaloneDir, windowsSharpProvider) {
+  const packageFiles = collectFiles(
+    standaloneDir,
+    (filePath) => path.basename(filePath) === "package.json",
+  );
+  const sharpPackages = [];
+  for (const packageFile of packageFiles) {
+    let metadata;
+    try {
+      metadata = JSON.parse(readFileSync(packageFile, "utf8"));
+    } catch {
+      continue;
+    }
+    if (metadata.name === "sharp") {
+      sharpPackages.push({
+        packageDir: path.dirname(packageFile),
+        version:
+          metadata.optionalDependencies?.[WINDOWS_SHARP_PACKAGE] ||
+          metadata.version,
+      });
     }
   }
-  mkdirSync(imagePackagesDir, { recursive: true });
-  cpSync(
-    windowsSharpDir,
-    path.join(imagePackagesDir, "sharp-win32-x64"),
-    { dereference: true, recursive: true },
-  );
+
+  const preparedPackages = new Map();
+  for (const sharp of sharpPackages) {
+    if (!sharp.version) {
+      throw new Error("Unable to resolve the Windows Sharp version");
+    }
+    if (!preparedPackages.has(sharp.version)) {
+      const windowsSharpDir = windowsSharpProvider({ version: sharp.version });
+      validateWindowsSharp(windowsSharpDir, sharp.version);
+      preparedPackages.set(sharp.version, windowsSharpDir);
+    }
+
+    const localImagePackagesDir = path.join(
+      sharp.packageDir,
+      "node_modules",
+      "@img",
+    );
+    const imagePackagesDir = existsSync(localImagePackagesDir)
+      ? localImagePackagesDir
+      : path.join(path.dirname(sharp.packageDir), "@img");
+    if (existsSync(imagePackagesDir)) {
+      for (const entry of readdirSync(imagePackagesDir, {
+        withFileTypes: true,
+      })) {
+        if (entry.name.startsWith("sharp-")) {
+          rmSync(path.join(imagePackagesDir, entry.name), {
+            force: true,
+            recursive: true,
+          });
+        }
+      }
+    }
+    mkdirSync(imagePackagesDir, { recursive: true });
+    cpSync(
+      preparedPackages.get(sharp.version),
+      path.join(imagePackagesDir, "sharp-win32-x64"),
+      { dereference: true, recursive: true },
+    );
+  }
 }
 
 function assertSupportedNativeModules(standaloneDir) {
@@ -278,10 +378,9 @@ export function enhanceNextOutput({
       path.join(candidateDir, "public"),
     );
 
-    const nodeModulesDir = path.join(candidateDir, "node_modules");
     materializeLinks(candidateDir, rootDir);
     removeVirtualStores(candidateDir);
-    replaceSharp(nodeModulesDir, windowsSharpProvider);
+    replaceSharpPackages(candidateDir, windowsSharpProvider);
     assertSupportedNativeModules(candidateDir);
 
     writeFileSync(

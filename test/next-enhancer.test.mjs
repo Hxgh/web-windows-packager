@@ -149,6 +149,47 @@ test("next enhancement materializes pnpm links and removes the virtual store", (
   assert.equal(existsSync(path.join(nodeModules, ".pnpm")), false);
 });
 
+test("next enhancement preserves transitive pnpm dependency resolution", (t) => {
+  const fixture = createFixture(t);
+  const nodeModules = path.join(fixture.standaloneDir, "node_modules");
+  const virtualStore = path.join(nodeModules, ".pnpm");
+  const appModules = path.join(virtualStore, "app@1.0.0", "node_modules");
+  const appDir = path.join(appModules, "app");
+  const nestedModules = path.join(
+    virtualStore,
+    "nested@1.0.0",
+    "node_modules",
+  );
+  const nestedDir = path.join(nestedModules, "nested-dependency");
+  const leafModules = path.join(virtualStore, "leaf@1.0.0", "node_modules");
+  const leafDir = path.join(leafModules, "leaf-dependency");
+  const linkType = process.platform === "win32" ? "junction" : "dir";
+
+  write(path.join(appDir, "index.js"), "require('nested-dependency');\n");
+  write(
+    path.join(nestedDir, "index.js"),
+    "require('leaf-dependency');\n",
+  );
+  write(path.join(leafDir, "index.js"), "module.exports = 42;\n");
+  symlinkSync(nestedDir, path.join(appModules, "nested-dependency"), linkType);
+  symlinkSync(leafDir, path.join(nestedModules, "leaf-dependency"), linkType);
+  symlinkSync(appDir, path.join(nodeModules, "app"), linkType);
+
+  enhanceNextOutput(baseOptions(fixture));
+
+  const materializedLeaf = path.join(
+    nodeModules,
+    "app",
+    "node_modules",
+    "nested-dependency",
+    "node_modules",
+    "leaf-dependency",
+    "index.js",
+  );
+  assert.equal(readFileSync(materializedLeaf, "utf8"), "module.exports = 42;\n");
+  assert.equal(existsSync(virtualStore), false);
+});
+
 test("next enhancement materializes links nested under the Next output", (t) => {
   const fixture = createFixture(t);
   const packageDir = path.join(
@@ -232,6 +273,31 @@ test("next enhancement replaces host Sharp with validated Windows x64 Sharp", (t
     ),
     "host binary",
   );
+  const nestedSharpDir = path.join(
+    fixture.standaloneDir,
+    ".next",
+    "node_modules",
+    "sharp-traced-copy",
+  );
+  write(
+    path.join(nestedSharpDir, "package.json"),
+    JSON.stringify({
+      name: "sharp",
+      optionalDependencies: { "@img/sharp-win32-x64": "0.34.5" },
+      version: "0.34.5",
+    }),
+  );
+  write(
+    path.join(
+      nestedSharpDir,
+      "node_modules",
+      "@img",
+      "sharp-darwin-arm64",
+      "lib",
+      "sharp-darwin-arm64.node",
+    ),
+    "nested host binary",
+  );
   const windowsSharpDir = path.join(fixture.rootDir, "prepared-sharp");
   write(
     path.join(windowsSharpDir, "package.json"),
@@ -262,6 +328,30 @@ test("next enhancement replaces host Sharp with validated Windows x64 Sharp", (t
     existsSync(
       path.join(
         nodeModules,
+        "@img",
+        "sharp-win32-x64",
+        "lib",
+        "sharp-win32-x64.node",
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    existsSync(
+      path.join(
+        nestedSharpDir,
+        "node_modules",
+        "@img",
+        "sharp-darwin-arm64",
+      ),
+    ),
+    false,
+  );
+  assert.equal(
+    existsSync(
+      path.join(
+        nestedSharpDir,
+        "node_modules",
         "@img",
         "sharp-win32-x64",
         "lib",

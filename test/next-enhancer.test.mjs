@@ -224,11 +224,6 @@ test("next enhancement materializes links nested under the Next output", (t) => 
 });
 
 test("next enhancement refuses project symlinks outside dependency directories", (t) => {
-  if (process.platform === "win32") {
-    t.skip("Windows junctions do not preserve link identity during staging");
-    return;
-  }
-
   const fixture = createFixture(t);
   const sourcePath = path.join(fixture.rootDir, "project-source");
   const linkPath = path.join(fixture.standaloneDir, "public-link");
@@ -236,7 +231,7 @@ test("next enhancement refuses project symlinks outside dependency directories",
   symlinkSync(
     sourcePath,
     linkPath,
-    "dir",
+    process.platform === "win32" ? "junction" : "dir",
   );
 
   assert.throws(

@@ -120,43 +120,46 @@ function materializePackage(
   }
 }
 
-function materializeLinks(currentDir, allowedRoot, insideNodeModules = false) {
-  if (!existsSync(currentDir)) {
-    return;
-  }
-
-  for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
-    const entryPath = path.join(currentDir, entry.name);
-    const stats = lstatSync(entryPath);
+function copyStandaloneForWindows(
+  sourceDir,
+  targetDir,
+  allowedRoot,
+  insideNodeModules = false,
+) {
+  mkdirSync(targetDir, { recursive: true });
+  for (const entry of readdirSync(sourceDir, { withFileTypes: true })) {
+    const sourcePath = path.join(sourceDir, entry.name);
+    const targetPath = path.join(targetDir, entry.name);
+    const stats = lstatSync(sourcePath);
     if (stats.isSymbolicLink()) {
       if (!insideNodeModules) {
         throw new Error(
-          `Unsupported symbolic link outside node_modules: ${entryPath}`,
+          `Unsupported symbolic link outside node_modules: ${sourcePath}`,
         );
       }
-      const sourcePath = realpathSync(entryPath);
-      if (!isInside(allowedRoot, sourcePath)) {
-        throw new Error(`Symbolic link points outside the project: ${entryPath}`);
+      const resolvedPath = realpathSync(sourcePath);
+      if (!isInside(allowedRoot, resolvedPath)) {
+        throw new Error(`Symbolic link points outside the project: ${sourcePath}`);
       }
-      const sourceStats = statSync(sourcePath);
-      rmSync(entryPath, { force: true, recursive: true });
-      if (sourceStats.isDirectory()) {
-        materializePackage(sourcePath, entryPath, allowedRoot);
-        materializeLinks(entryPath, allowedRoot, true);
+      if (statSync(resolvedPath).isDirectory()) {
+        materializePackage(resolvedPath, targetPath, allowedRoot);
       } else {
-        cpSync(sourcePath, entryPath);
+        cpSync(resolvedPath, targetPath);
       }
       continue;
     }
-    if (
-      stats.isDirectory() &&
-      !(insideNodeModules && entry.name === ".pnpm")
-    ) {
-      materializeLinks(
-        entryPath,
+    if (stats.isDirectory()) {
+      if (insideNodeModules && entry.name === ".pnpm") {
+        continue;
+      }
+      copyStandaloneForWindows(
+        sourcePath,
+        targetPath,
         allowedRoot,
         insideNodeModules || entry.name === "node_modules",
       );
+    } else {
+      cpSync(sourcePath, targetPath);
     }
   }
 }
@@ -365,10 +368,7 @@ export function enhanceNextOutput({
   const candidateDir = path.join(workDir, "standalone");
 
   try {
-    cpSync(standaloneDir, candidateDir, {
-      recursive: true,
-      verbatimSymlinks: true,
-    });
+    copyStandaloneForWindows(standaloneDir, candidateDir, rootDir);
     copyDirectoryWhenMissing(
       path.join(rootDir, ".next", "static"),
       path.join(candidateDir, ".next", "static"),
@@ -378,7 +378,6 @@ export function enhanceNextOutput({
       path.join(candidateDir, "public"),
     );
 
-    materializeLinks(candidateDir, rootDir);
     removeVirtualStores(candidateDir);
     replaceSharpPackages(candidateDir, windowsSharpProvider);
     assertSupportedNativeModules(candidateDir);

@@ -44,6 +44,7 @@
     "@changesets/cli": "2.31.0",
     "compression": "1.8.1",
     "esbuild": "0.25.12",
+    "fflate": "^0.8.3",
     "serve-handler": "6.1.6"
   },
   "packageManager": "pnpm@10.30.3"

@@ -24,6 +24,8 @@ test("CLI help and version do not require a package manager lifecycle", () => {
   assert.equal(help.status, 0);
   assert.match(help.stdout, /Usage: web-windows-packager/);
   assert.match(help.stdout, /--mode <auto\|static\|next>/);
+  assert.match(help.stdout, /--package-only/);
+  assert.match(help.stdout, /<name>-vYYYYMMDDHHmm\.zip/);
 
   const version = run(["--version"]);
   assert.equal(version.status, 0);

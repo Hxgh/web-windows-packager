@@ -53,6 +53,25 @@ web-windows-packager --mode static --static-dir site-output --port 8000
 
 `--env-file` 表示明确授权将指定文件复制为 `.next/standalone/.env.local`，请将包含该文件的产物视为敏感内容。
 
+## 交付包
+
+增强或打包成功后，工具会在项目根目录生成固定格式的压缩包：
+
+- 文件名：`<name>-vYYYYMMDDHHmm.zip`，时间为构建机器本地时间，精确到分钟。
+- `<name>` 取自 `package.json` 的 `name`；作用域包保留作用域，例如 `@scope/app` → `scope-app-v202608121530.zip`。
+- 压缩包内先是一个与文件名同名的根目录（不含 `.zip`），其下就是全部交付内容（含 `start.cmd`）。
+- 同名压缩包已存在时拒绝覆盖，避免误删既有交付物；同一分钟内重复构建会因此失败，可稍后重试或先清理旧包。
+
+默认模式（`build:windows`）先构建、检测并增强产物，再产出压缩包，压缩包内容就是增强后的交付目录。
+
+如果只想把普通产物打成同一固定格式的压缩包、不追加 Windows 运行能力（例如替代原来的 `build:pack` 脚本），加 `--package-only`：
+
+```bash
+web-windows-packager --mode static --package-only
+```
+
+普通打包与 Windows 交付包命名相同、不区分，请按使用场景自行区分与管理旧包。
+
 ## CLI
 
 ```text
@@ -63,6 +82,7 @@ web-windows-packager --mode static --static-dir site-output --port 8000
 --static-dir <path>         默认：dist
 --env-file <path>           仅用于 next 模式
 --no-spa                    仅用于 static 模式
+--package-only              仅打包产物，不追加 Windows 运行能力
 --help
 --version
 ```
@@ -73,7 +93,7 @@ web-windows-packager --mode static --static-dir site-output --port 8000
 
 ## 能力边界
 
-本工具不会内置 Node.js、创建 ZIP/EXE/MSI、配置 Windows 防火墙、安装 Windows 服务、配置开机启动、执行代码签名、打包 Electron 应用，也不会修复 Sharp 以外的原生模块。
+本工具不会内置 Node.js、创建 EXE/MSI、配置 Windows 防火墙、安装 Windows 服务、配置开机启动、执行代码签名、打包 Electron 应用，也不会修复 Sharp 以外的原生模块。
 
 ## 许可证
 

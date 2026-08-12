@@ -13,6 +13,7 @@ test("parseArgs returns the documented defaults", () => {
     help: false,
     host: "0.0.0.0",
     mode: "auto",
+    packageOnly: false,
     port: 3000,
     spa: true,
     staticDir: "dist",
@@ -36,6 +37,7 @@ test("parseArgs accepts all public options", () => {
       "--env-file",
       "production.env",
       "--no-spa",
+      "--package-only",
     ]),
     {
       buildScript: "release",
@@ -43,6 +45,7 @@ test("parseArgs accepts all public options", () => {
       help: false,
       host: "127.0.0.1",
       mode: "static",
+      packageOnly: true,
       port: 8080,
       spa: false,
       staticDir: "build",

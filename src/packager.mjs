@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+import { createDeliveryArchive } from "./archive.mjs";
 import { enhanceNextOutput } from "./next-enhancer.mjs";
 import { parseArgs, validateOptionsForMode } from "./options.mjs";
 import { resolveBuildCommand } from "./package-manager.mjs";
@@ -61,10 +62,12 @@ export function detectMode(rootDir, staticDir, requestedMode) {
 }
 
 export function runPackager({
+  archive = createDeliveryArchive,
   args,
   cwd,
   environment = process.env,
   nextEnhancer = enhanceNextOutput,
+  now,
   platform = process.platform,
   prepareSharp = prepareWindowsSharp,
   runCommand = executeCommand,
@@ -86,8 +89,22 @@ export function runPackager({
   const mode = detectMode(cwd, options.staticDir, options.mode);
   validateOptionsForMode(options, mode);
 
+  const outputDir =
+    mode === "static"
+      ? path.resolve(cwd, options.staticDir)
+      : path.join(cwd, ".next", "standalone");
+
+  if (options.packageOnly) {
+    const archiveResult = archive({ now, rootDir: cwd, sourceDir: outputDir });
+    return {
+      archivePath: archiveResult.archivePath,
+      mode,
+      outputDir,
+      packageOnly: true,
+    };
+  }
+
   if (mode === "static") {
-    const outputDir = path.resolve(cwd, options.staticDir);
     staticEnhancer({
       host: options.host,
       outputDir,
@@ -96,10 +113,10 @@ export function runPackager({
       runtimeSourcePath,
       spa: options.spa,
     });
-    return { mode, outputDir };
+    const archiveResult = archive({ now, rootDir: cwd, sourceDir: outputDir });
+    return { archivePath: archiveResult.archivePath, mode, outputDir };
   }
 
-  const outputDir = path.join(cwd, ".next", "standalone");
   const prepared = [];
   try {
     nextEnhancer({
@@ -121,5 +138,6 @@ export function runPackager({
       resource.cleanup();
     }
   }
-  return { mode, outputDir };
+  const archiveResult = archive({ now, rootDir: cwd, sourceDir: outputDir });
+  return { archivePath: archiveResult.archivePath, mode, outputDir };
 }

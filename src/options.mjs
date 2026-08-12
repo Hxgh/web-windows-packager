@@ -4,6 +4,7 @@ const DEFAULT_OPTIONS = Object.freeze({
   help: false,
   host: "0.0.0.0",
   mode: "auto",
+  packageOnly: false,
   port: 3000,
   spa: true,
   staticDir: "dist",
@@ -59,6 +60,10 @@ export function parseArgs(args) {
     }
     if (argument === "--no-spa") {
       options.spa = false;
+      continue;
+    }
+    if (argument === "--package-only") {
+      options.packageOnly = true;
       continue;
     }
 

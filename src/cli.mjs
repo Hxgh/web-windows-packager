@@ -20,8 +20,13 @@ Options:
   --static-dir <path>        Static build output directory (default: dist)
   --env-file <path>          Copy a runtime env file in next mode
   --no-spa                   Disable static SPA fallback
+  --package-only             Skip Windows enhancement, only produce the zip
   --help                     Show help
   --version                  Show version
+
+On success a delivery archive is written to the project root as
+<name>-vYYYYMMDDHHmm.zip (local time, minute precision; scoped names keep
+their scope). An existing archive is never overwritten.
 `;
 
 function ensureNodeVersion() {
@@ -47,7 +52,12 @@ try {
         new URL("./runtime/static-server.cjs", import.meta.url),
       ),
     });
-    process.stdout.write(`Enhanced ${result.mode} output: ${result.outputDir}\n`);
+    const action = result.packageOnly ? "Packaged" : "Enhanced";
+    const lines = [`${action} ${result.mode} output: ${result.outputDir}`];
+    if (result.archivePath) {
+      lines.push(`Delivery archive: ${result.archivePath}`);
+    }
+    process.stdout.write(`${lines.join("\n")}\n`);
   }
 } catch (error) {
   process.stderr.write(`[web-windows-packager] ${error.message}\n`);
